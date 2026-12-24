@@ -1,114 +1,55 @@
-# swift-http-structured-headers
+# apple-swift-http-structured-headers
 
-A Swift implementation of the HTTP Structured Header Field Value specification.
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-Provides parsing and serialization facilities for structured header field values, as well as implementations of `Encoder` and `Decoder` to allow using `Codable` data types as the payloads of HTTP structured header fields.
+A fork of `apple/swift-http-structured-headers`. Not affiliated with `apple`.
 
-## About Structured Header Field Values
+The API of Apple's [swift-http-structured-headers](https://github.com/apple/swift-http-structured-headers) 1.7.1, over rule.codes' [ietf-rfc-9651](https://github.com/rule-codes/ietf-rfc-9651).
 
-HTTP Structured Header Field Values are a HTTP extension recorded in [RFC 9651](https://www.ietf.org/rfc/rfc9651.html). They provide a set of data types and algorithms for handling HTTP header field values in a consistent way, allowing a single parser and serializer to handle a wide range of header field values.
+Code that is written against Apple's library builds against this one when its manifest changes the lines below. The modules are still `StructuredFieldValues` and `RawStructuredFieldValues`, and Apple's own tests pass against it.
 
-## Swift HTTP Structured Header Field Values
-
-This package provides a parser and serializer that implement RFC 9651. They are entirely complete, able to handle all valid HTTP structured header field values. This package also provides `Encoder` and `Decoder` objects for working with Codable in Swift. This allows rapid prototyping and experimentation with HTTP structured header field values, as well as interaction with the wider Swift Codable community.
-
-This package provides two top-level modules: `StructuredFieldValues` and `RawStructuredFieldValues`.
-
-The base module, `RawStructuredFieldValues`, provides a low-level implementation of a serializer and parser. Both of these have been written to avoid using Foundation, making them suitable for a range of use-cases where Foundation is not available. They rely entirely on the Swift standard library and are implemented as generically as possible. One of the limitations due to the absence of Foundation is that this interface is not capable of performing Base64 encoding or decoding: users are free to bring whatever encoder and decoder they choose to use.
-
-This API is low-level, exposing the raw parse tree as the format for the serializer and parser. This allows high-performance and high-flexibility parsing and serialization, at the cost of being verbose and complex. Users are required to understand the structured header format and to operate the slightly awkward types, but maximal fidelity is retained and the performance overhead is low.
-
-The upper-level module, `StructuredFieldValues`, brings along the `Encoder` and `Decoder` and also adds a dependency on Foundation. This Foundation dependency is necessary to correctly handle the base64 formatting, as well as to provide a good natural container for binary data: `Data`, and for dates: `Date`. This interface is substantially friendlier and easier to work with, using Swift's `Codable` support to provide a great user experience.
-
-In most cases users should prefer to use `StructuredFieldValues` unless they know they need the performance advantages of `RawStructuredFieldValues`. The experience will be much better.
-
-## Working with Structured Header Field Values
-
-`swift-http-structured-headers` has a simple, easy-to-use high-level API for working with structured header field values. To begin with, let's consider the [HTTP Client Hints specification](https://www.rfc-editor.org/rfc/rfc8942.html). This defines the following new header field:
-
->    The Accept-CH response header field indicates server support for the hints indicated in its value.  Servers wishing to receive user agent information through Client Hints SHOULD add Accept-CH response header to their responses as early as possible.
->
-> Accept-CH is a Structured Header. Its value MUST be an sf-list whose members are tokens. Its ABNF is:
->
->     Accept-CH = sf-list
->
-> For example:
->
->     Accept-CH: Sec-CH-Example, Sec-CH-Example-2
-
-`swift-http-structured-headers` can parse and serialize this field very simply:
+| Apple's name | What gives it here |
+|---|---|
+| `StructuredFieldValueParser` | Apple's order of parsing and Apple's errors. Each key and each bare item is read by ietf-rfc-9651, except a byte sequence: Apple gives its base64 text and does not decode it |
+| `StructuredFieldValueSerializer` | Apple's order of writing. Each key and each bare item is checked and written by ietf-rfc-9651, except a byte sequence, whose text is written as it is, and an empty key, which Apple does not refuse |
+| `PseudoDecimal` | Apple's mantissa and exponent, so 1.0 and 1.00 differ. Its text and its `Double` come from ietf-rfc-9651. Making one from a `Double` is Apple's rounding |
+| `structuredHeadersIsValidToken` | the token of ietf-rfc-9651 |
+| `RFC9651BareItem`, `Item`, `InnerList`, `BareInnerList`, `ItemOrInnerList`, `StructuredHeaderError` | Apple's types |
+| `OrderedMap` | Apple's code: a list of entries, which keeps a key that a literal names twice |
+| `StructuredFieldValues`: the encoder and the decoder for `Codable` | Apple's code, over Foundation |
 
 ```swift
-let field = Array("Sec-CH-Example, Sec-CH-Example-2".utf8)
+// Apple's package
+.package(url: "https://github.com/apple/swift-http-structured-headers.git", from: "1.7.1")
+.product(name: "StructuredFieldValues", package: "swift-http-structured-headers")
 
-struct AcceptCH: StructuredFieldValue {
-    static let structuredFieldType: StructuredFieldType = .list
-
-    var items: [String]
-}
-
-// Decoding
-let decoder = StructuredFieldValueDecoder()
-let parsed = try decoder.decode(AcceptCH.self, from: field)
-
-// Encoding
-let encoder = StructuredFieldValueEncoder()
-let serialized = try encoder.encode(AcceptCH(items: ["Sec-CH-Example", "Sec-CH-Example-2"]))
+// This fork
+.package(url: "https://github.com/rule-forks/apple-swift-http-structured-headers", branch: "main")
+.product(name: "StructuredFieldValues", package: "apple-swift-http-structured-headers")
 ```
 
-However, structured header field values can be substantially more complex. Structured header fields can make use of 4 containers and 8 base item types. The containers are:
-
-1. Dictionaries. These are top-level elements and associate token keys with values. The values may be items, or may be inner lists, and each value may also have parameters associated with them. `StructuredFieldValues` can model dictionaries as either Swift objects (where the property names are dictionary keys).
-2. Lists. These are top-level elements, providing a sequence of items or inner lists. Each item or inner list may have parameters associated with them. `StructuredFieldValues` models these as Swift objects with one key, `items`, that must be a collection of entries.
-3. Inner Lists. These are lists that may be sub-entries of a dictionary or a list. The list entries are items, which may have parameters associated with them: additionally, an inner list may have parameters associated with itself as well. `StructuredFieldValues` models these as either Swift `Array`s _or_, if it's important to extract parameters, as a two-field Swift `struct` where one field is called `items` and contains an `Array`, and other field is called `parameters` and contains a dictionary.
-4. Parameters. Parameters associate token keys with items without parameters. These are used to store metadata about objects within a field. `StructuredFieldValues` models these as either Swift objects (where the property names are the parameter keys) or as Swift dictionaries.
-
-The base types are:
-
-1. Booleans. `StructuredFieldValues` models these as Swift's `Bool` type.
-2. Integers. `StructuredFieldValues` models these as any fixed-width integer type.
-3. Decimals. `StructuredFieldValues` models these as any floating-point type, or as Foundation's `Decimal`.
-4. Tokens. `StructuredFieldValues` models these as Swift's `String` type, where the range of characters is restricted.
-5. Strings. `StructuredFieldValues` models these as Swift's `String` type.
-6. Binary data. `StructuredFieldValues` models this as Foundation's `Data` type.
-7. Dates. `StructuredFieldValues` models these as Foundation's `Date` type.
-8. Display strings. `StructuredFieldValues` models these as the `DisplayString` type which it provides.
-
-For any Structured Header Field Value Item, the item may either be represented directly by the appropriate type, or by a Swift struct with two properties: `item` and `parameters`. This latter mode is how parameters on a given item may be captured.
-
-The top-level Structured Header Field Value must identify what kind of header field it corresponds to: `.item`, `.list`, or `.dictionary`. This is inherent in the type of the field and will be specified in the relevant field specification.
-
-## Lower Levels
-
-In some cases the Codable interface will not be either performant enough or powerful enough for the intended use-case. In cases like this, users can use the types in the `RawStructuredFieldValues` module instead.
-
-There are two core types: `StructuredFieldValueParser` and `StructuredFieldValueSerializer`. Rather than work with high-level Swift objects, these two objects either produce or accept a Swift representation of the data tree for a given structured header field.
-
-This exposes the maximum amount of information about the header field. It allows users to handle situations where Codable cannot necessarily provide the relevant information, such in cases where dictionary ordering is semantic, or where it's necessary to control whether fields are tokens or strings more closely.
-
-These APIs also have lower overhead than the `StructuredFieldValues` APIs.
-
-The cost is that the APIs are substantially more verbose. Consider the above header field, `Accept-CH`. To parse or serialize this in `RawStructuredFieldValues` would look like this:
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
 
 ```swift
-let field = Array("Sec-CH-Example, Sec-CH-Example-2".utf8)
-var parser = StructuredFieldValueParser(field)
-let parsed = parser.parseListFieldValue()
-
-print(parsed)
-// [
-//     .item(Item(bareItem: .token("Sec-CH-Example"), parameters: [])),
-//     .item(Item(bareItem: .token("Sec-CH-Example-2"), parameters: [])),
-// ]
-
-var serializer = StructuredFieldValueSerializer()
-let serialized = serializer.writeListFieldValue(parsed)
+platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-Notice the substantially more verbose types involved in this operation. These types are highly generic, giving the opportunity for parsing and serializing that greatly reduces the runtime overhead. They also make it easier to distinguish between tokens and strings, and to observe the order of objects in dictionaries or parameters, which can be lost at the Codable level.
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes Apple's package, the root package also sets a mirror, with Apple's URL exactly as that dependency writes it, `.git` included:
 
-In general, users should consider this API only when they are confident they need either the flexibility or the performance. This may be valuable for header fields that do not evolve often, or that are highly dynamic.
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-http-structured-headers.git --mirror https://github.com/rule-forks/apple-swift-http-structured-headers
+```
 
-## Security
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes Apple's swift-nio-extras 1.35.6 proved these lines on 24 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
 
-swift-http-structured-headers has a security policy outlined in the [security policy](https://github.com/apple/swift-http-structured-headers/security/policy).
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
+
+The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: the error for each kind of malformed value, byte sequences that are not base64, the digits of a decimal, and maps with a key named twice. They pass against Apple's 1.7.1 too.
+
+`sh-parser` is Apple's command that prints a field it reads from standard input.
+
+No rule.codes package depends on this one.
+
+## License
+
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests, documentation catalogues, `sh-parser` and the code marked above as Apple's are Apple's and the SwiftNIO project authors', under the Apache 2.0 licence in `LICENSE-APACHE`, with their contributors in `CONTRIBUTORS.txt`. Each file that comes from the upstream keeps its header, and a changed one says so.
