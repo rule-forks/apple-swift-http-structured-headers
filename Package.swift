@@ -1,81 +1,83 @@
-// swift-tools-version:6.1
-//===----------------------------------------------------------------------===//
-//
-// This source file is part of the SwiftNIO open source project
-//
-// Copyright (c) 2020-2022 Apple Inc. and the SwiftNIO project authors
-// Licensed under Apache License v2.0
-//
-// See LICENSE.txt for license information
-// See CONTRIBUTORS.txt for the list of SwiftNIO project authors
-//
-// SPDX-License-Identifier: Apache-2.0
-//
-//===----------------------------------------------------------------------===//
+// swift-tools-version: 6.4
+
 import PackageDescription
 
-let strictConcurrencyDevelopment = false
-
-let strictConcurrencySettings: [SwiftSetting] = {
-    var initialSettings: [SwiftSetting] = []
-
-    if strictConcurrencyDevelopment {
-        // -warnings-as-errors here is a workaround so that IDE-based development can
-        // get tripped up on -require-explicit-sendable.
-        initialSettings.append(.unsafeFlags(["-require-explicit-sendable", "-warnings-as-errors"]))
-    }
-
-    return initialSettings
-}()
-
 let package = Package(
-    name: "swift-http-structured-headers",
+    name: "apple-swift-http-structured-headers",
+    platforms: [
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
+        .visionOS(.v27),
+    ],
     products: [
-        .library(
-            name: "StructuredFieldValues",
-            targets: ["StructuredFieldValues"]
-        ),
-        .library(
-            name: "RawStructuredFieldValues",
-            targets: ["RawStructuredFieldValues"]
-        ),
+        .library(name: "StructuredFieldValues", targets: ["StructuredFieldValues"]),
+        .library(name: "RawStructuredFieldValues", targets: ["RawStructuredFieldValues"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9651", branch: "main")
     ],
     targets: [
         .target(
             name: "RawStructuredFieldValues",
-            dependencies: [],
-            swiftSettings: strictConcurrencySettings
+            dependencies: [
+                .product(name: "IETF RFC 9651", package: "ietf-rfc-9651")
+            ]
         ),
         .target(
             name: "StructuredFieldValues",
-            dependencies: ["RawStructuredFieldValues"],
-            swiftSettings: strictConcurrencySettings
+            dependencies: [
+                .target(name: "RawStructuredFieldValues")
+            ]
         ),
         .executableTarget(
             name: "sh-parser",
-            dependencies: ["RawStructuredFieldValues"],
-            swiftSettings: strictConcurrencySettings
+            dependencies: [
+                .target(name: "RawStructuredFieldValues")
+            ]
         ),
         .testTarget(
             name: "StructuredFieldValuesTests",
-            dependencies: ["RawStructuredFieldValues", "StructuredFieldValues"],
-            swiftSettings: strictConcurrencySettings
+            dependencies: [
+                .target(name: "RawStructuredFieldValues"),
+                .target(name: "StructuredFieldValues"),
+            ]
         ),
-    ]
+        .testTarget(
+            name: "StructuredFieldValues Fork Tests",
+            dependencies: [
+                .target(name: "RawStructuredFieldValues"),
+                .target(name: "StructuredFieldValues"),
+            ],
+            path: "Fork Tests"
+        ),
+    ],
+    swiftLanguageModes: [.v6]
 )
 
-// ---    STANDARD CROSS-REPO SETTINGS DO NOT EDIT   --- //
-for target in package.targets {
-    switch target.type {
-    case .regular, .test, .executable:
-        var settings = target.swiftSettings ?? []
-        // https://github.com/swiftlang/swift-evolution/blob/main/proposals/0444-member-import-visibility.md
-        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
-        target.swiftSettings = settings
-    case .macro, .plugin, .system, .binary:
-        ()  // not applicable
-    @unknown default:
-        ()  // we don't know what to do here, do nothing
-    }
+for target in package.targets where ![.system, .binary, .plugin, .macro, .test].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
 }
-// --- END: STANDARD CROSS-REPO SETTINGS DO NOT EDIT --- //
+
+for target in package.targets where target.type == .test {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("ImmutableWeakCaptures"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+        ]
+}

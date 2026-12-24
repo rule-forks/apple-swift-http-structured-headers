@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,7 +10,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import RawStructuredFieldValues
 
 struct _StructuredHeaderCodingKey: CodingKey {
@@ -31,8 +34,10 @@ struct _StructuredHeaderCodingKey: CodingKey {
         switch keyDecodingStrategy {
         case .none:
             self.stringValue = key.stringValue
+
         case .some(.lowercase):
             self.stringValue = key.stringValue.lowercased()
+
         default:
             preconditionFailure("Invalid key decoding strategy")
         }

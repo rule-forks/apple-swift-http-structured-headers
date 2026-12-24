@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,17 +10,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-// This file contains common, currency, component types.
-//
-// These types are used by the parser, the serializer, and by users of the direct encoding/decoding APIs.
-// They are not used by those using the Codable interface.
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-// MARK: - ItemOrInnerList
+import IETF_RFC_9651
 
-/// `ItemOrInnerList` represents the values in a structured header dictionary, or the
-/// entries in a structured header list.
 public enum ItemOrInnerList: Sendable {
     case item(Item)
     case innerList(InnerList)
@@ -28,29 +23,18 @@ public enum ItemOrInnerList: Sendable {
 
 extension ItemOrInnerList: Hashable {}
 
-// MARK: - BareItem
-
-/// `BareItem` is a representation of the base data types at the bottom of a structured
-/// header field. These types are not parameterised: they are raw data.
 @available(*, deprecated, renamed: "RFC9651BareItem")
 public enum BareItem: Sendable {
-    /// A boolean item.
     case bool(Bool)
 
-    /// An integer item.
     case integer(Int)
 
-    /// A decimal item.
     case decimal(PseudoDecimal)
 
-    /// A string item.
     case string(String)
 
-    /// A byte sequence. This case must contain base64-encoded data, as
-    /// `StructuredHeaders` does not do base64 encoding or decoding.
     case undecodedByteSequence(String)
 
-    /// A token item.
     case token(String)
 }
 
@@ -110,6 +94,7 @@ extension BareItem {
 
         case .date:
             throw StructuredHeaderError.invalidItem
+
         case .displayString:
             throw StructuredHeaderError.invalidItem
         }
@@ -119,32 +104,21 @@ extension BareItem {
 @available(*, deprecated)
 extension BareItem: Hashable {}
 
-/// `RFC9651BareItem` is a representation of the base data types at the bottom of a structured
-/// header field. These types are not parameterised: they are raw data.
 public enum RFC9651BareItem: Sendable {
-    /// A boolean item.
     case bool(Bool)
 
-    /// An integer item.
     case integer(Int64)
 
-    /// A decimal item.
     case decimal(PseudoDecimal)
 
-    /// A string item.
     case string(String)
 
-    /// A byte sequence. This case must contain base64-encoded data, as
-    /// `StructuredHeaders` does not do base64 encoding or decoding.
     case undecodedByteSequence(String)
 
-    /// A token item.
     case token(String)
 
-    /// A date item.
     case date(Int64)
 
-    /// A display string item.
     case displayString(String)
 }
 
@@ -203,37 +177,10 @@ extension RFC9651BareItem {
 
 extension RFC9651BareItem: Hashable {}
 
-// MARK: - Item
-
-/// `Item` represents a structured header field item: a combination of a `bareItem`
-/// and some parameters.
 public struct Item: Sendable {
-    /// The `BareItem` that this `Item` contains.
-    @available(*, deprecated, renamed: "rfc9651BareItem")
-    public var bareItem: BareItem {
-        get {
-            try! .init(transforming: self.rfc9651BareItem)
-        }
-        set {
-            try! self.rfc9651BareItem = .init(transforming: newValue)
-        }
-    }
 
-    /// The parameters associated with `bareItem`
-    @available(*, deprecated, renamed: "rfc9651Parameters")
-    public var parameters: OrderedMap<String, BareItem> {
-        get {
-            try! self.rfc9651Parameters.mapValues { try .init(transforming: $0) }
-        }
-        set {
-            try! self.rfc9651Parameters = newValue.mapValues { try .init(transforming: $0) }
-        }
-    }
-
-    /// The `BareItem` that this `Item` contains.
     public var rfc9651BareItem: RFC9651BareItem
 
-    /// The parameters associated with `rfc9651BareItem`
     public var rfc9651Parameters: OrderedMap<String, RFC9651BareItem>
 
     @available(*, deprecated)
@@ -252,19 +199,11 @@ public struct Item: Sendable {
 
 extension Item: Hashable {}
 
-// MARK: - BareInnerList
-
-/// A `BareInnerList` represents the items contained within an ``InnerList``, without
-/// the associated parameters.
 public struct BareInnerList: Hashable, Sendable {
     private var items: [Item]
 
     public init() {
         self.items = []
-    }
-
-    public mutating func append(_ item: Item) {
-        self.items.append(item)
     }
 }
 
@@ -274,7 +213,6 @@ extension BareInnerList: ExpressibleByArrayLiteral {
     }
 }
 
-// TODO: RangeReplaceableCollection I guess
 extension BareInnerList: RandomAccessCollection, MutableCollection {
     public struct Index: Sendable {
         fileprivate var baseIndex: Array<Item>.Index
@@ -326,25 +264,9 @@ extension BareInnerList.Index: Comparable {
     }
 }
 
-// MARK: - InnerList
-
-/// An `InnerList` is a list of items, with some associated parameters.
 public struct InnerList: Hashable, Sendable {
-    /// The items contained within this inner list.
     public var bareInnerList: BareInnerList
 
-    /// The parameters associated with the `bareInnerList`.
-    @available(*, deprecated, renamed: "rfc9651Parameters")
-    public var parameters: OrderedMap<String, BareItem> {
-        get {
-            try! self.rfc9651Parameters.mapValues { try .init(transforming: $0) }
-        }
-        set {
-            try! self.rfc9651Parameters = newValue.mapValues { try .init(transforming: $0) }
-        }
-    }
-
-    /// The parameters associated with the `bareInnerList`.
     public var rfc9651Parameters: OrderedMap<String, RFC9651BareItem>
 
     @available(*, deprecated)
@@ -361,42 +283,57 @@ public struct InnerList: Hashable, Sendable {
 }
 
 extension String {
-    /// Whether this string is a valid structured headers token, or whether it would
-    /// need to be stored in a structured headers string.
     public var structuredHeadersIsValidToken: Bool {
-        let view = self.utf8
+        (try? IETF.RFC.`9651`.Token(self)) != nil
+    }
+}
 
-        switch view.first {
-        case .some(asciiCapitals), .some(asciiLowercases), .some(asciiAsterisk):
-            // Good
-            ()
-        default:
-            return false
+private func unwrapped<Value>(_ body: () throws -> Value) -> Value {
+    do {
+        return try body()
+    } catch {
+        preconditionFailure("The value has no form in RFC 8941: \(error)")
+    }
+}
+
+extension Item {
+    @available(*, deprecated, renamed: "rfc9651BareItem")
+    public var bareItem: BareItem {
+        get {
+            unwrapped { try .init(transforming: self.rfc9651BareItem) }
         }
-
-        for byte in view {
-            switch byte {
-            // Valid token characters are RFC 7230 tchar, colon, and slash.
-            // tchar is:
-            //
-            // tchar          = "!" / "#" / "$" / "%" / "&" / "'" / "*"
-            //                / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
-            //                / DIGIT / ALPHA
-            //
-            // The following unfortunate case statement covers this. Tokens; not even once.
-            case asciiExclamationMark, asciiOctothorpe, asciiDollar, asciiPercent,
-                asciiAmpersand, asciiSquote, asciiAsterisk, asciiPlus, asciiDash,
-                asciiPeriod, asciiCaret, asciiUnderscore, asciiBacktick, asciiPipe,
-                asciiTilde, asciiDigits, asciiCapitals, asciiLowercases,
-                asciiColon, asciiSlash:
-                // Good
-                ()
-            default:
-                // Bad token
-                return false
-            }
+        set {
+            self.rfc9651BareItem = unwrapped { try .init(transforming: newValue) }
         }
+    }
 
-        return true
+    @available(*, deprecated, renamed: "rfc9651Parameters")
+    public var parameters: OrderedMap<String, BareItem> {
+        get {
+            unwrapped { try self.rfc9651Parameters.mapValues { try .init(transforming: $0) } }
+        }
+        set {
+            self.rfc9651Parameters = unwrapped { try newValue.mapValues { try .init(transforming: $0) } }
+        }
+    }
+}
+
+extension BareInnerList {
+
+    public mutating func append(_ item: Item) {
+        self.items.append(item)
+    }
+}
+
+extension InnerList {
+
+    @available(*, deprecated, renamed: "rfc9651Parameters")
+    public var parameters: OrderedMap<String, BareItem> {
+        get {
+            unwrapped { try self.rfc9651Parameters.mapValues { try .init(transforming: $0) } }
+        }
+        set {
+            self.rfc9651Parameters = unwrapped { try newValue.mapValues { try .init(transforming: $0) } }
+        }
     }
 }

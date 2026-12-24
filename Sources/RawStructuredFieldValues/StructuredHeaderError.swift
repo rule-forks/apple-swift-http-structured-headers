@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,31 +10,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-// MARK: - StructuredHeaderError
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-/// Errors that may be encountered when working with structured headers.
-public struct StructuredHeaderError: Error, Sendable {
-    private enum _BaseError: Hashable {
-        case invalidTrailingBytes
-        case invalidInnerList
-        case invalidItem
-        case invalidKey
-        case invalidIntegerOrDecimal
-        case invalidString
-        case invalidByteSequence
-        case invalidBoolean
-        case invalidToken
-        case invalidDate
-        case invalidDisplayString
-        case invalidList
-        case invalidDictionary
-        case missingKey
-        case invalidTypeForItem
-        case integerOutOfRange
-        case indexOutOfRange
-    }
+public struct StructuredHeaderError: Swift.Error, Sendable {
 
     private var base: _BaseError
 
@@ -68,5 +48,27 @@ extension StructuredHeaderError: Hashable {}
 extension StructuredHeaderError: CustomStringConvertible {
     public var description: String {
         String(describing: self.base)
+    }
+}
+
+extension StructuredHeaderError {
+    private enum _BaseError: Hashable {
+        case invalidTrailingBytes
+        case invalidInnerList
+        case invalidItem
+        case invalidKey
+        case invalidIntegerOrDecimal
+        case invalidString
+        case invalidByteSequence
+        case invalidBoolean
+        case invalidToken
+        case invalidDate
+        case invalidDisplayString
+        case invalidList
+        case invalidDictionary
+        case missingKey
+        case invalidTypeForItem
+        case integerOutOfRange
+        case indexOutOfRange
     }
 }

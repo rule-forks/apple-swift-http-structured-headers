@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,12 +10,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import RawStructuredFieldValues
 
-/// This object translates between the keys used by the encoder and the keys used by the encoding object.
-///
-/// All methods here call back to similar methods on the encoder.
 struct StructuredFieldKeyedEncodingContainer<Key: CodingKey> {
     private var encoder: _StructuredFieldEncoder
 
@@ -25,12 +25,11 @@ struct StructuredFieldKeyedEncodingContainer<Key: CodingKey> {
 }
 
 extension StructuredFieldKeyedEncodingContainer: KeyedEncodingContainerProtocol {
-    var codingPath: [CodingKey] {
+    var codingPath: [any CodingKey] {
         self.encoder.codingPath
     }
 
     mutating func encodeNil(forKey key: Key) throws {
-        // Nil has no representation in structured headers
     }
 
     mutating func encode(_ value: Bool, forKey key: Key) throws {
@@ -100,15 +99,15 @@ extension StructuredFieldKeyedEncodingContainer: KeyedEncodingContainerProtocol 
         self.encoder.container(keyedBy: keyType)
     }
 
-    mutating func nestedUnkeyedContainer(forKey key: Key) -> UnkeyedEncodingContainer {
+    mutating func nestedUnkeyedContainer(forKey key: Key) -> any UnkeyedEncodingContainer {
         self.encoder.unkeyedContainer()
     }
 
-    mutating func superEncoder() -> Encoder {
+    mutating func superEncoder() -> any Encoder {
         self.encoder
     }
 
-    mutating func superEncoder(forKey key: Key) -> Encoder {
+    mutating func superEncoder(forKey key: Key) -> any Encoder {
         self.encoder
     }
 }

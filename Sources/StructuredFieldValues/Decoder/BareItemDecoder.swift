@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,7 +10,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import RawStructuredFieldValues
 
@@ -26,8 +29,8 @@ struct BareItemDecoder {
 }
 
 extension BareItemDecoder: SingleValueDecodingContainer {
-    var codingPath: [CodingKey] {
-        self._codingPath as [CodingKey]
+    var codingPath: [any CodingKey] {
+        self._codingPath as [any CodingKey]
     }
 
     func decode(_ type: UInt8.Type) throws -> UInt8 {
@@ -92,8 +95,10 @@ extension BareItemDecoder: SingleValueDecodingContainer {
         switch self.item {
         case .string(let string):
             return string
+
         case .token(let token):
             return token
+
         default:
             throw StructuredHeaderError.invalidTypeForItem
         }
@@ -148,51 +153,71 @@ extension BareItemDecoder: SingleValueDecodingContainer {
     }
 
     func decodeNil() -> Bool {
-        // Items are never nil.
         false
     }
 
     func decode<T>(_ type: T.Type) throws -> T where T: Decodable {
-        switch type {
-        case is UInt8.Type:
-            return try self.decode(UInt8.self) as! T
-        case is Int8.Type:
-            return try self.decode(Int8.self) as! T
-        case is UInt16.Type:
-            return try self.decode(UInt16.self) as! T
-        case is Int16.Type:
-            return try self.decode(Int16.self) as! T
-        case is UInt32.Type:
-            return try self.decode(UInt32.self) as! T
-        case is Int32.Type:
-            return try self.decode(Int32.self) as! T
-        case is UInt64.Type:
-            return try self.decode(UInt64.self) as! T
-        case is Int64.Type:
-            return try self.decode(Int64.self) as! T
-        case is UInt.Type:
-            return try self.decode(UInt.self) as! T
-        case is Int.Type:
-            return try self.decode(Int.self) as! T
-        case is Float.Type:
-            return try self.decode(Float.self) as! T
-        case is Double.Type:
-            return try self.decode(Double.self) as! T
-        case is String.Type:
-            return try self.decode(String.self) as! T
-        case is Bool.Type:
-            return try self.decode(Bool.self) as! T
-        case is Data.Type:
-            return try self.decode(Data.self) as! T
-        case is Decimal.Type:
-            return try self.decode(Decimal.self) as! T
-        case is Date.Type:
-            return try self.decode(Date.self) as! T
-        case is DisplayString.Type:
-            return try self.decode(DisplayString.self) as! T
-        default:
-            throw StructuredHeaderError.invalidTypeForItem
-        }
+        let value: Any =
+            switch type {
+            case is UInt8.Type:
+                try self.decode(UInt8.self)
+
+            case is Int8.Type:
+                try self.decode(Int8.self)
+
+            case is UInt16.Type:
+                try self.decode(UInt16.self)
+
+            case is Int16.Type:
+                try self.decode(Int16.self)
+
+            case is UInt32.Type:
+                try self.decode(UInt32.self)
+
+            case is Int32.Type:
+                try self.decode(Int32.self)
+
+            case is UInt64.Type:
+                try self.decode(UInt64.self)
+
+            case is Int64.Type:
+                try self.decode(Int64.self)
+
+            case is UInt.Type:
+                try self.decode(UInt.self)
+
+            case is Int.Type:
+                try self.decode(Int.self)
+
+            case is Float.Type:
+                try self.decode(Float.self)
+
+            case is Double.Type:
+                try self.decode(Double.self)
+
+            case is String.Type:
+                try self.decode(String.self)
+
+            case is Bool.Type:
+                try self.decode(Bool.self)
+
+            case is Data.Type:
+                try self.decode(Data.self)
+
+            case is Decimal.Type:
+                try self.decode(Decimal.self)
+
+            case is Date.Type:
+                try self.decode(Date.self)
+
+            case is DisplayString.Type:
+                try self.decode(DisplayString.self)
+
+            default:
+                throw StructuredHeaderError.invalidTypeForItem
+            }
+        guard let value = value as? T else { throw StructuredHeaderError.invalidTypeForItem }
+        return value
     }
 
     private func _decodeBinaryFloatingPoint<T: BinaryFloatingPoint>(_: T.Type) throws -> T {
@@ -200,7 +225,6 @@ extension BareItemDecoder: SingleValueDecodingContainer {
             throw StructuredHeaderError.invalidTypeForItem
         }
 
-        // Going via Double is a bit sad. Swift Numerics would help here.
         return T(Double(decimal))
     }
 

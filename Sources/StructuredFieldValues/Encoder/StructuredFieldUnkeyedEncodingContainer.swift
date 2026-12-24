@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,12 +10,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import RawStructuredFieldValues
 
-/// This object translates between the unkeyed coding API and methods on the encoder.
-///
-/// All methods here call back to similar methods on the encoder.
 struct StructuredFieldUnkeyedEncodingContainer {
     private var encoder: _StructuredFieldEncoder
 
@@ -25,7 +25,7 @@ struct StructuredFieldUnkeyedEncodingContainer {
 }
 
 extension StructuredFieldUnkeyedEncodingContainer: UnkeyedEncodingContainer {
-    var codingPath: [CodingKey] {
+    var codingPath: [any CodingKey] {
         self.encoder.codingPath
     }
 
@@ -102,11 +102,11 @@ extension StructuredFieldUnkeyedEncodingContainer: UnkeyedEncodingContainer {
         self.encoder.container(keyedBy: keyType)
     }
 
-    mutating func nestedUnkeyedContainer() -> UnkeyedEncodingContainer {
+    mutating func nestedUnkeyedContainer() -> any UnkeyedEncodingContainer {
         self.encoder.unkeyedContainer()
     }
 
-    mutating func superEncoder() -> Encoder {
+    mutating func superEncoder() -> any Encoder {
         self.encoder
     }
 }

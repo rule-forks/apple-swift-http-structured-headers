@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,12 +10,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import RawStructuredFieldValues
 
-/// A `StructuredFieldValueEncoder` allows encoding `Encodable` objects to the format of a HTTP
-/// structured header field.
 public struct StructuredFieldValueEncoder: Sendable {
     public var keyEncodingStrategy: KeyEncodingStrategy?
 
@@ -23,7 +24,6 @@ public struct StructuredFieldValueEncoder: Sendable {
 }
 
 extension StructuredFieldValueEncoder {
-    /// A strategy that should be used to map coding keys to wire format keys.
     public struct KeyEncodingStrategy: Hashable, Sendable {
         fileprivate enum Base: Hashable {
             case lowercase
@@ -31,60 +31,36 @@ extension StructuredFieldValueEncoder {
 
         fileprivate var base: Base
 
-        /// Lowercase all coding keys before encoding them in keyed containers such as
-        /// dictionaries or parameters.
         public static let lowercase = KeyEncodingStrategy(base: .lowercase)
     }
 }
 
 extension StructuredFieldValueEncoder {
-    /// Attempt to encode an object into a structured header field.
-    ///
-    /// - parameters:
-    ///     - data: The object to encode.
-    /// - throws: If the header field could not be encoded, or could not be serialized.
-    /// - returns: The bytes representing the HTTP structured header field.
     public func encode<StructuredField: StructuredFieldValue>(_ data: StructuredField) throws -> [UInt8] {
         switch StructuredField.structuredFieldType {
         case .item:
             return try self.encodeItemField(data)
+
         case .list:
             return try self.encodeListField(data)
+
         case .dictionary:
             return try self.encodeDictionaryField(data)
         }
     }
 
-    /// Attempt to encode an object into a structured header dictionary field.
-    ///
-    /// - parameters:
-    ///     - data: The object to encode.
-    /// - throws: If the header field could not be encoded, or could not be serialized.
-    /// - returns: The bytes representing the HTTP structured header field.
     private func encodeDictionaryField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
         let serializer = StructuredFieldValueSerializer()
         let encoder = _StructuredFieldEncoder(serializer, keyEncodingStrategy: self.keyEncodingStrategy)
         return try encoder.encodeDictionaryField(data)
     }
 
-    /// Attempt to encode an object into a structured header list field.
-    ///
-    /// - parameters:
-    ///     - data: The object to encode.
-    /// - throws: If the header field could not be encoded, or could not be serialized.
-    /// - returns: The bytes representing the HTTP structured header field.
     private func encodeListField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
         let serializer = StructuredFieldValueSerializer()
         let encoder = _StructuredFieldEncoder(serializer, keyEncodingStrategy: self.keyEncodingStrategy)
         return try encoder.encodeListField(data)
     }
 
-    /// Attempt to encode an object into a structured header item field.
-    ///
-    /// - parameters:
-    ///     - data: The object to encode.
-    /// - throws: If the header field could not be encoded, or could not be serialized.
-    /// - returns: The bytes representing the HTTP structured header field.
     private func encodeItemField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
         let serializer = StructuredFieldValueSerializer()
         let encoder = _StructuredFieldEncoder(serializer, keyEncodingStrategy: self.keyEncodingStrategy)
@@ -95,8 +71,6 @@ extension StructuredFieldValueEncoder {
 class _StructuredFieldEncoder {
     private var serializer: StructuredFieldValueSerializer
 
-    // For now we use a stack here because the CoW operations on Array would stuck. Ideally I'd just have us decode
-    // our way down with values, but doing that is a CoWy nightmare from which we cannot escape.
     private var _codingPath: [CodingStackEntry]
 
     private var currentStackEntry: CodingStackEntry
@@ -111,78 +85,13 @@ class _StructuredFieldEncoder {
         self._codingPath = []
         self.keyEncodingStrategy = keyEncodingStrategy
 
-        // This default doesn't matter right now.
         self.currentStackEntry = CodingStackEntry(key: .init(stringValue: ""), storage: .itemHeader)
-    }
-
-    fileprivate func encodeDictionaryField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
-        self.push(key: .init(stringValue: ""), newStorage: .dictionaryHeader)
-        try data.encode(to: self)
-
-        switch self.currentStackEntry.storage {
-        case .dictionary(let map):
-            return try self.serializer.writeDictionaryFieldValue(map)
-        case .dictionaryHeader:
-            // No encoding happened.
-            return []
-        case .listHeader, .list, .itemHeader, .item, .bareInnerList, .innerList,
-            .parameters, .itemOrInnerList:
-            throw StructuredHeaderError.invalidTypeForItem
-        }
-    }
-
-    fileprivate func encodeListField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
-        self.push(key: .init(stringValue: ""), newStorage: .listHeader)
-        try data.encode(to: self)
-
-        switch self.currentStackEntry.storage {
-        case .list(let list):
-            return try self.serializer.writeListFieldValue(list)
-        case .listHeader:
-            // No encoding happened
-            return []
-        case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareInnerList, .innerList,
-            .parameters, .itemOrInnerList:
-            throw StructuredHeaderError.invalidTypeForItem
-        }
-    }
-
-    fileprivate func encodeItemField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
-        self.push(key: .init(stringValue: ""), newStorage: .itemHeader)
-
-        // There's an awkward special hook here: if the outer type is `Data`, `Decimal`, `Date` or
-        // `DisplayString`, we skip the regular encoding path.
-        //
-        // Everything else goes through the normal flow.
-        switch data {
-        case is Data:
-            try self.encode(data)
-        case is Decimal:
-            try self.encode(data)
-        case is Date:
-            try self.encode(data)
-        case is DisplayString:
-            try self.encode(data)
-        default:
-            try data.encode(to: self)
-        }
-
-        switch self.currentStackEntry.storage {
-        case .item(let item):
-            return try self.serializer.writeItemFieldValue(Item(item))
-        case .itemHeader:
-            // No encoding happened
-            return []
-        case .dictionaryHeader, .dictionary, .listHeader, .list, .bareInnerList, .innerList,
-            .parameters, .itemOrInnerList:
-            throw StructuredHeaderError.invalidTypeForItem
-        }
     }
 }
 
 extension _StructuredFieldEncoder: Encoder {
-    var codingPath: [CodingKey] {
-        self._codingPath.map { $0.key as CodingKey }
+    var codingPath: [any CodingKey] {
+        self._codingPath.map { $0.key as any CodingKey }
     }
 
     var userInfo: [CodingUserInfoKey: Any] {
@@ -195,9 +104,6 @@ extension _StructuredFieldEncoder: Encoder {
     }
 
     func pop() throws {
-        // This is called when we've completed the storage in the current container.
-        // We can pop the value at the base of the stack, then "insert" the current one
-        // into it, and save the new value as the new current.
         let current = self.currentStackEntry
         var newCurrent = self._codingPath.removeLast()
         try newCurrent.storage.insert(current.storage, atKey: current.key)
@@ -208,18 +114,17 @@ extension _StructuredFieldEncoder: Encoder {
         KeyedEncodingContainer(StructuredFieldKeyedEncodingContainer(encoder: self))
     }
 
-    func unkeyedContainer() -> UnkeyedEncodingContainer {
+    func unkeyedContainer() -> any UnkeyedEncodingContainer {
         StructuredFieldUnkeyedEncodingContainer(encoder: self)
     }
 
-    func singleValueContainer() -> SingleValueEncodingContainer {
+    func singleValueContainer() -> any SingleValueEncodingContainer {
         self
     }
 }
 
 extension _StructuredFieldEncoder: SingleValueEncodingContainer {
     func encodeNil() throws {
-        // bare items are never nil.
         throw StructuredHeaderError.invalidTypeForItem
     }
 
@@ -299,69 +204,79 @@ extension _StructuredFieldEncoder: SingleValueEncodingContainer {
     }
 
     func encode(_ data: Decimal) throws {
-        let significand = (data.significand.magnitude as NSNumber).intValue  // Yes, really.
-        guard let exponent = Int8(exactly: data.exponent) else {
-            throw StructuredHeaderError.invalidIntegerOrDecimal
-        }
-
-        let pd = PseudoDecimal(mantissa: significand * (data.isSignMinus ? -1 : 1), exponent: Int(exponent))
-        try self.currentStackEntry.storage.insertBareItem(.decimal(pd))
+        try self.currentStackEntry.storage.insertBareItem(try RFC9651BareItem(data))
     }
 
     func encode(_ data: Date) throws {
-        let date = Int64(data.timeIntervalSince1970)
-        try self.currentStackEntry.storage.insertBareItem(.date(date))
+        try self.currentStackEntry.storage.insertBareItem(RFC9651BareItem(data))
     }
 
     func encode(_ data: DisplayString) throws {
-        try self.currentStackEntry.storage.insertBareItem(.displayString(data.rawValue))
+        try self.currentStackEntry.storage.insertBareItem(RFC9651BareItem(data))
     }
 
     func encode<T>(_ value: T) throws where T: Encodable {
         switch value {
         case let value as UInt8:
             try self.encode(value)
+
         case let value as Int8:
             try self.encode(value)
+
         case let value as UInt16:
             try self.encode(value)
+
         case let value as Int16:
             try self.encode(value)
+
         case let value as UInt32:
             try self.encode(value)
+
         case let value as Int32:
             try self.encode(value)
+
         case let value as UInt64:
             try self.encode(value)
+
         case let value as Int64:
             try self.encode(value)
+
         case let value as Int:
             try self.encode(value)
+
         case let value as UInt:
             try self.encode(value)
+
         case let value as Float:
             try self.encode(value)
+
         case let value as Double:
             try self.encode(value)
+
         case let value as String:
             try self.encode(value)
+
         case let value as Bool:
             try self.encode(value)
+
         case let value as Data:
             try self.encode(value)
+
         case let value as Decimal:
             try self.encode(value)
+
         case let value as Date:
             try self.encode(value)
+
         case let value as DisplayString:
             try self.encode(value)
+
         default:
             throw StructuredHeaderError.invalidTypeForItem
         }
     }
 
     private func _encodeBinaryFloatingPoint<T: BinaryFloatingPoint>(_ value: T) throws {
-        // We go via double and encode it as a decimal.
         let pseudoDecimal = try PseudoDecimal(Double(value))
         try self.currentStackEntry.storage.insertBareItem(.decimal(pseudoDecimal))
     }
@@ -375,8 +290,6 @@ extension _StructuredFieldEncoder: SingleValueEncodingContainer {
 }
 
 extension _StructuredFieldEncoder {
-    // This extension sort-of corresponds to the unkeyed encoding container: all of
-    // these methods are called from there.
     var count: Int {
         switch self.currentStackEntry.storage {
         case .bareInnerList(let list):
@@ -400,7 +313,6 @@ extension _StructuredFieldEncoder {
     }
 
     func appendNil() throws {
-        // list entries are never nil.
         throw StructuredHeaderError.invalidTypeForItem
     }
 
@@ -469,78 +381,85 @@ extension _StructuredFieldEncoder {
     }
 
     func append(_ value: Decimal) throws {
-        let significand = (value.significand.magnitude as NSNumber).intValue  // Yes, really.
-        guard let exponent = Int8(exactly: value.exponent) else {
-            throw StructuredHeaderError.invalidIntegerOrDecimal
-        }
-
-        let pd = PseudoDecimal(mantissa: significand * (value.isSignMinus ? -1 : 1), exponent: Int(exponent))
-        try self.currentStackEntry.storage.appendBareItem(.decimal(pd))
+        try self.currentStackEntry.storage.appendBareItem(try RFC9651BareItem(value))
     }
 
     func append(_ value: Date) throws {
-        let date = Int64(value.timeIntervalSince1970)
-        try self.currentStackEntry.storage.appendBareItem(.date(date))
+        try self.currentStackEntry.storage.appendBareItem(RFC9651BareItem(value))
     }
 
     func append(_ value: DisplayString) throws {
-        try self.currentStackEntry.storage.appendBareItem(.displayString(value.rawValue))
+        try self.currentStackEntry.storage.appendBareItem(RFC9651BareItem(value))
     }
 
     func append<T>(_ value: T) throws where T: Encodable {
         switch value {
         case let value as UInt8:
             try self.append(value)
+
         case let value as Int8:
             try self.append(value)
+
         case let value as UInt16:
             try self.append(value)
+
         case let value as Int16:
             try self.append(value)
+
         case let value as UInt32:
             try self.append(value)
+
         case let value as Int32:
             try self.append(value)
+
         case let value as UInt64:
             try self.append(value)
+
         case let value as Int64:
             try self.append(value)
+
         case let value as Int:
             try self.append(value)
+
         case let value as UInt:
             try self.append(value)
+
         case let value as Float:
             try self.append(value)
+
         case let value as Double:
             try self.append(value)
+
         case let value as String:
             try self.append(value)
+
         case let value as Bool:
             try self.append(value)
+
         case let value as Data:
             try self.append(value)
+
         case let value as Decimal:
             try self.append(value)
+
         case let value as Date:
             try self.append(value)
+
         case let value as DisplayString:
             try self.append(value)
+
         default:
-            // Some other codable type.
             switch self.currentStackEntry.storage {
             case .listHeader, .list:
-                // This may be an item or inner list.
                 self.push(key: .init(intValue: self.count), newStorage: .itemOrInnerList([:]))
                 try value.encode(to: self)
                 try self.pop()
 
             case .itemOrInnerList(let params):
-                // This is an inner list.
                 self.currentStackEntry.storage = .innerList(InnerList(bareInnerList: [], parameters: params))
                 fallthrough
 
             case .innerList, .bareInnerList:
-                // This may only be an item.
                 self.push(key: .init(intValue: self.count), newStorage: .item(.init(bareItem: nil, parameters: [:])))
                 try value.encode(to: self)
                 try self.pop()
@@ -552,7 +471,6 @@ extension _StructuredFieldEncoder {
     }
 
     private func _appendBinaryFloatingPoint<T: BinaryFloatingPoint>(_ value: T) throws {
-        // We go via double and encode it as a decimal.
         let pseudoDecimal = try PseudoDecimal(Double(value))
         try self.currentStackEntry.storage.appendBareItem(.decimal(pseudoDecimal))
     }
@@ -566,9 +484,6 @@ extension _StructuredFieldEncoder {
 }
 
 extension _StructuredFieldEncoder {
-    // This extension sort-of corresponds to the keyed encoding container: all of
-    // these methods are called from there. All our keyed encoding containers use
-    // string keys.
     func encode(_ value: Bool, forKey key: String) throws {
         let key = self.sanitizeKey(key)
         try self.currentStackEntry.storage.insertBareItem(.bool(value), atKey: key)
@@ -652,25 +567,17 @@ extension _StructuredFieldEncoder {
     }
 
     func encode(_ value: Decimal, forKey key: String) throws {
-        let significand = (value.significand.magnitude as NSNumber).intValue  // Yes, really.
-        guard let exponent = Int8(exactly: value.exponent) else {
-            throw StructuredHeaderError.invalidIntegerOrDecimal
-        }
-
-        let pd = PseudoDecimal(mantissa: significand * (value.isSignMinus ? -1 : 1), exponent: Int(exponent))
-        try self.currentStackEntry.storage.insertBareItem(.decimal(pd), atKey: key)
+        try self.currentStackEntry.storage.insertBareItem(try RFC9651BareItem(value), atKey: key)
     }
 
     func encode(_ value: Date, forKey key: String) throws {
         let key = self.sanitizeKey(key)
-        let date = Int64(value.timeIntervalSince1970)
-        try self.currentStackEntry.storage.insertBareItem(.date(date), atKey: key)
+        try self.currentStackEntry.storage.insertBareItem(RFC9651BareItem(value), atKey: key)
     }
 
     func encode(_ value: DisplayString, forKey key: String) throws {
         let key = self.sanitizeKey(key)
-        let displayString = value.rawValue
-        try self.currentStackEntry.storage.insertBareItem(.displayString(displayString), atKey: key)
+        try self.currentStackEntry.storage.insertBareItem(RFC9651BareItem(value), atKey: key)
     }
 
     func encode<T>(_ value: T, forKey key: String) throws where T: Encodable {
@@ -679,51 +586,65 @@ extension _StructuredFieldEncoder {
         switch value {
         case let value as UInt8:
             try self.encode(value, forKey: key)
+
         case let value as Int8:
             try self.encode(value, forKey: key)
+
         case let value as UInt16:
             try self.encode(value, forKey: key)
+
         case let value as Int16:
             try self.encode(value, forKey: key)
+
         case let value as UInt32:
             try self.encode(value, forKey: key)
+
         case let value as Int32:
             try self.encode(value, forKey: key)
+
         case let value as UInt64:
             try self.encode(value, forKey: key)
+
         case let value as Int64:
             try self.encode(value, forKey: key)
+
         case let value as Int:
             try self.encode(value, forKey: key)
+
         case let value as UInt:
             try self.encode(value, forKey: key)
+
         case let value as Float:
             try self.encode(value, forKey: key)
+
         case let value as Double:
             try self.encode(value, forKey: key)
+
         case let value as String:
             try self.encode(value, forKey: key)
+
         case let value as Bool:
             try self.encode(value, forKey: key)
+
         case let value as Data:
             try self.encode(value, forKey: key)
+
         case let value as Decimal:
             try self.encode(value, forKey: key)
+
         case let value as Date:
             try self.encode(value, forKey: key)
+
         case let value as DisplayString:
             try self.encode(value, forKey: key)
+
         default:
-            // Ok, we don't know what this is. This can only happen for a dictionary, or
-            // for anything with parameters, or for lists, or for inner lists.
             switch self.currentStackEntry.storage {
             case .dictionaryHeader:
-                // Ah, this is a dictionary, good to know. Initialize the storage, keep going.
                 self.currentStackEntry.storage = .dictionary([:])
                 fallthrough
 
             case .dictionary:
-                // This must be an item or inner list.
                 self.push(key: .init(stringValue: key), newStorage: .itemOrInnerList([:]))
                 try value.encode(to: self)
                 try self.pop()
@@ -742,10 +663,12 @@ extension _StructuredFieldEncoder {
                     self.push(key: .init(stringValue: key), newStorage: .bareInnerList([]))
                     try value.encode(to: self)
                     try self.pop()
+
                 case "parameters":
                     self.push(key: .init(stringValue: key), newStorage: .parameters([:]))
                     try value.encode(to: self)
                     try self.pop()
+
                 default:
                     throw StructuredHeaderError.invalidTypeForItem
                 }
@@ -753,15 +676,16 @@ extension _StructuredFieldEncoder {
             case .itemOrInnerList(let params):
                 switch key {
                 case "items":
-                    // We're a list!
                     self.currentStackEntry.storage = .innerList(InnerList(bareInnerList: [], parameters: params))
                     self.push(key: .init(stringValue: key), newStorage: .bareInnerList([]))
                     try value.encode(to: self)
                     try self.pop()
+
                 case "parameters":
                     self.push(key: .init(stringValue: key), newStorage: .parameters([:]))
                     try value.encode(to: self)
                     try self.pop()
+
                 default:
                     throw StructuredHeaderError.invalidTypeForItem
                 }
@@ -769,10 +693,10 @@ extension _StructuredFieldEncoder {
             case .listHeader:
                 switch key {
                 case "items":
-                    // Ok, we're a list. Good to know.
                     self.push(key: .init(stringValue: key), newStorage: .list([]))
                     try value.encode(to: self)
                     try self.pop()
+
                 default:
                     throw StructuredHeaderError.invalidTypeForItem
                 }
@@ -797,29 +721,16 @@ extension _StructuredFieldEncoder {
     }
 
     private func sanitizeKey(_ key: String) -> String {
-        if self.keyEncodingStrategy == .lowercase {
-            return key.lowercased()
-        } else {
-            return key
-        }
+        self.keyEncodingStrategy == .lowercase ? key.lowercased() : key
     }
 }
 
 extension _StructuredFieldEncoder {
-    /// An entry in the coding stack for _StructuredFieldEncoder.
-    ///
-    /// This is used to keep track of where we are in the encode.
     private struct CodingStackEntry {
         var key: _StructuredHeaderCodingKey
         var storage: NodeType
     }
 
-    /// The type of the node at the current level of the encoding hierarchy.
-    /// This controls what container types are allowed, and is where partial
-    /// encodes are stored.
-    ///
-    /// Note that we never have a bare item here. This is deliberate: bare items
-    /// are not a container for anything else, and so can never appear.
     internal enum NodeType {
         case dictionaryHeader
         case listHeader
@@ -832,20 +743,14 @@ extension _StructuredFieldEncoder {
         case parameters(OrderedMap<String, RFC9651BareItem>)
         case itemOrInnerList(OrderedMap<String, RFC9651BareItem>)
 
-        /// A helper struct used to tolerate the fact that we need partial items,
-        /// but our `Item` struct doesn't like that much.
         struct PartialItem {
             var bareItem: RFC9651BareItem?
             var parameters: OrderedMap<String, RFC9651BareItem>
         }
 
-        /// This is called when a complete object has been built.
         mutating func insert(_ childData: NodeType, atKey key: _StructuredHeaderCodingKey) throws {
-            // Only some things can be inside other things, and often that relies on
-            // the specifics of the key.
             switch (self, childData) {
             case (.item(var item), .parameters(let params)) where key.stringValue == "parameters":
-                // Oh cool, parameters. Love it. Save it.
                 item.parameters = params
                 self = .item(item)
 
@@ -905,10 +810,6 @@ extension _StructuredFieldEncoder {
             }
         }
 
-        /// Called to insert a bare item at a given level of the hierarchy.
-        ///
-        /// If the key is missing we will require the type to be `item`, in which case
-        /// this will be for the "item" key.
         mutating func insertBareItem(_ bareItem: RFC9651BareItem, atKey key: String? = nil) throws {
             switch self {
             case .itemHeader:
@@ -918,37 +819,30 @@ extension _StructuredFieldEncoder {
                 self = .item(PartialItem(bareItem: bareItem, parameters: [:]))
 
             case .item(var partial):
-                if key == nil || key == "item" {
-                    partial.bareItem = bareItem
-                    self = .item(partial)
-                } else {
+                guard key == nil || key == "item" else {
                     throw StructuredHeaderError.invalidTypeForItem
                 }
+                partial.bareItem = bareItem
+                self = .item(partial)
 
             case .itemOrInnerList(let params):
-                // Key can only be item: if we have a key, we must have asked for a keyed
-                // container, which would have disambiguated what we were getting.
-                if key == "item" {
-                    self = .item(PartialItem(bareItem: bareItem, parameters: params))
-                } else {
+                guard key == "item" else {
                     throw StructuredHeaderError.invalidTypeForItem
                 }
+                self = .item(PartialItem(bareItem: bareItem, parameters: params))
 
             case .dictionaryHeader:
-                // Ok cool, this is a dictionary.
                 var map = OrderedMap<String, ItemOrInnerList>()
 
-                // Bare item here means item, no parameters.
-                map[key!] = .item(.init(bareItem: bareItem, parameters: [:]))
+                map[Self.required(key)] = .item(.init(bareItem: bareItem, parameters: [:]))
                 self = .dictionary(map)
 
             case .dictionary(var map):
-                // Bare item here means item, no parameters.
-                map[key!] = .item(.init(bareItem: bareItem, parameters: [:]))
+                map[Self.required(key)] = .item(.init(bareItem: bareItem, parameters: [:]))
                 self = .dictionary(map)
 
             case .parameters(var map):
-                map[key!] = bareItem
+                map[Self.required(key)] = bareItem
                 self = .parameters(map)
 
             case .listHeader, .list, .innerList, .bareInnerList:
@@ -956,8 +850,11 @@ extension _StructuredFieldEncoder {
             }
         }
 
-        /// Appends a bare item to the given container. This must be a list-type
-        /// container that stores either bare items, or items.
+        private static func required(_ key: String?) -> String {
+            guard let key else { preconditionFailure("A value in a map has a key") }
+            return key
+        }
+
         mutating func appendBareItem(_ bareItem: RFC9651BareItem) throws {
             switch self {
             case .listHeader:
@@ -976,7 +873,6 @@ extension _StructuredFieldEncoder {
                 self = .bareInnerList(list)
 
             case .itemOrInnerList(let params):
-                // This is an inner list.
                 self = .innerList(
                     InnerList(bareInnerList: [Item(bareItem: bareItem, parameters: [:])], parameters: params)
                 )
@@ -991,6 +887,95 @@ extension _StructuredFieldEncoder {
 
 extension Item {
     fileprivate init(_ partialItem: _StructuredFieldEncoder.NodeType.PartialItem) {
-        self.init(bareItem: partialItem.bareItem!, parameters: partialItem.parameters)
+        guard let bareItem = partialItem.bareItem else { preconditionFailure("An item has a value") }
+        self.init(bareItem: bareItem, parameters: partialItem.parameters)
+    }
+}
+
+extension RFC9651BareItem {
+    fileprivate init(_ value: Decimal) throws {
+        let significand = (value.significand.magnitude as NSNumber).intValue
+        guard let exponent = Int8(exactly: value.exponent) else {
+            throw StructuredHeaderError.invalidIntegerOrDecimal
+        }
+        self = .decimal(PseudoDecimal(mantissa: value.isSignMinus ? -significand : significand, exponent: Int(exponent)))
+    }
+
+    fileprivate init(_ value: Date) {
+        self = .date(Int64(value.timeIntervalSince1970))
+    }
+
+    fileprivate init(_ value: DisplayString) {
+        self = .displayString(value.rawValue)
+    }
+}
+
+extension _StructuredFieldEncoder {
+
+    fileprivate func encodeDictionaryField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
+        self.push(key: .init(stringValue: ""), newStorage: .dictionaryHeader)
+        try data.encode(to: self)
+
+        switch self.currentStackEntry.storage {
+        case .dictionary(let map):
+            return try self.serializer.writeDictionaryFieldValue(map)
+
+        case .dictionaryHeader:
+            return []
+
+        case .listHeader, .list, .itemHeader, .item, .bareInnerList, .innerList,
+            .parameters, .itemOrInnerList:
+            throw StructuredHeaderError.invalidTypeForItem
+        }
+    }
+
+    fileprivate func encodeListField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
+        self.push(key: .init(stringValue: ""), newStorage: .listHeader)
+        try data.encode(to: self)
+
+        switch self.currentStackEntry.storage {
+        case .list(let list):
+            return try self.serializer.writeListFieldValue(list)
+
+        case .listHeader:
+            return []
+
+        case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareInnerList, .innerList,
+            .parameters, .itemOrInnerList:
+            throw StructuredHeaderError.invalidTypeForItem
+        }
+    }
+
+    fileprivate func encodeItemField<StructuredField: Encodable>(_ data: StructuredField) throws -> [UInt8] {
+        self.push(key: .init(stringValue: ""), newStorage: .itemHeader)
+
+        switch data {
+        case is Data:
+            try self.encode(data)
+
+        case is Decimal:
+            try self.encode(data)
+
+        case is Date:
+            try self.encode(data)
+
+        case is DisplayString:
+            try self.encode(data)
+
+        default:
+            try data.encode(to: self)
+        }
+
+        switch self.currentStackEntry.storage {
+        case .item(let item):
+            return try self.serializer.writeItemFieldValue(Item(item))
+
+        case .itemHeader:
+            return []
+
+        case .dictionaryHeader, .dictionary, .listHeader, .list, .bareInnerList, .innerList,
+            .parameters, .itemOrInnerList:
+            throw StructuredHeaderError.invalidTypeForItem
+        }
     }
 }

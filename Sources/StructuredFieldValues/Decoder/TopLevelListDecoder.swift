@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,7 +10,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import RawStructuredFieldValues
 
@@ -29,7 +32,7 @@ struct TopLevelListDecoder<BaseData: RandomAccessCollection> where BaseData.Elem
 }
 
 extension TopLevelListDecoder: UnkeyedDecodingContainer {
-    var codingPath: [CodingKey] {
+    var codingPath: [any CodingKey] {
         self.decoder.codingPath
     }
 
@@ -46,12 +49,10 @@ extension TopLevelListDecoder: UnkeyedDecodingContainer {
     }
 
     mutating func decodeNil() throws -> Bool {
-        // We never decode nil.
         false
     }
 
     mutating func decode<T>(_ type: T.Type) throws -> T where T: Decodable {
-        // This is a request to decode a scalar. We decode the next entry and increment the index.
         guard !self.isAtEnd else {
             throw StructuredHeaderError.indexOutOfRange
         }
@@ -66,27 +67,11 @@ extension TopLevelListDecoder: UnkeyedDecodingContainer {
             self.decoder.pop()
         }
 
-        switch type {
-        case is Data.Type:
-            let container = try self.decoder.singleValueContainer()
-            return try container.decode(Data.self) as! T
-        case is Decimal.Type:
-            let container = try self.decoder.singleValueContainer()
-            return try container.decode(Decimal.self) as! T
-        case is Date.Type:
-            let container = try self.decoder.singleValueContainer()
-            return try container.decode(Date.self) as! T
-        case is DisplayString.Type:
-            let container = try self.decoder.singleValueContainer()
-            return try container.decode(DisplayString.self) as! T
-        default:
-            return try type.init(from: self.decoder)
-        }
+        return try self.decoder.decode(type)
     }
 
     mutating func nestedContainer<NestedKey>(keyedBy type: NestedKey.Type) throws -> KeyedDecodingContainer<NestedKey>
     where NestedKey: CodingKey {
-        // This is a request to decode a full item. We decode the next entry and increment the index.
         guard !self.isAtEnd else {
             throw StructuredHeaderError.indexOutOfRange
         }
@@ -103,7 +88,7 @@ extension TopLevelListDecoder: UnkeyedDecodingContainer {
         return try self.decoder.container(keyedBy: type)
     }
 
-    mutating func nestedUnkeyedContainer() throws -> UnkeyedDecodingContainer {
+    mutating func nestedUnkeyedContainer() throws -> any UnkeyedDecodingContainer {
         guard !self.isAtEnd else {
             throw StructuredHeaderError.indexOutOfRange
         }
@@ -120,8 +105,7 @@ extension TopLevelListDecoder: UnkeyedDecodingContainer {
         return try self.decoder.unkeyedContainer()
     }
 
-    mutating func superDecoder() throws -> Decoder {
-        // No inheritance here folks
+    mutating func superDecoder() throws -> any Decoder {
         throw StructuredHeaderError.invalidTypeForItem
     }
 }

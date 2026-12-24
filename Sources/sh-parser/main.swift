@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,7 +10,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
 import Foundation
 import RawStructuredFieldValues
@@ -19,7 +21,6 @@ struct Flags {
     var headerType: HeaderType
 
     init() {
-        // Default to item
         self.headerType = .item
         let arguments = ProcessInfo.processInfo.arguments
 
@@ -39,15 +40,6 @@ struct Flags {
             }
         }
     }
-
-    private static func helpAndExit() -> Never {
-        print("Flags:")
-        print("")
-        print("\t--dictionary: Parse as dictionary field")
-        print("\t--list: Parse as list field")
-        print("\t--item: Parse as item field (default)")
-        exit(2)
-    }
 }
 
 extension Flags {
@@ -62,20 +54,6 @@ enum Header {
     case dictionary(OrderedMap<String, ItemOrInnerList>)
     case list([ItemOrInnerList])
     case item(Item)
-
-    func prettyPrint() {
-        switch self {
-        case .dictionary(let dict):
-            print("- dictionary (\(dict.count) entries):")
-            dict.prettyPrint(depth: 1)
-        case .list(let list):
-            print("- list (\(list.count) entries):")
-            list.prettyPrint(depth: 1)
-        case .item(let item):
-            print("- item:")
-            item.prettyPrint(depth: 1)
-        }
-    }
 }
 
 extension Array where Element == ItemOrInnerList {
@@ -113,6 +91,7 @@ extension ItemOrInnerList {
         switch self {
         case .item(let item):
             item.prettyPrint(depth: depth)
+
         case .innerList(let list):
             list.prettyPrint(depth: depth)
         }
@@ -155,14 +134,19 @@ extension RFC9651BareItem {
         switch self {
         case .bool(let bool):
             return "boolean \(bool)"
+
         case .integer(let int):
             return "integer \(int)"
+
         case .string(let string):
             return "string \"\(string)\""
+
         case .token(let token):
             return "token \(token)"
+
         case .undecodedByteSequence(let bytes):
             return "byte sequence \(bytes)"
+
         case .decimal(let decimal):
             let d = Decimal(
                 sign: decimal.mantissa > 0 ? .plus : .minus,
@@ -170,8 +154,10 @@ extension RFC9651BareItem {
                 significand: Decimal(decimal.mantissa)
             )
             return "decimal \(d)"
+
         case .date(let date):
             return "date \(date)"
+
         case .displayString(let displayString):
             return "display string \(displayString)"
         }
@@ -183,7 +169,6 @@ func main() {
         let flags = Flags()
         var data = FileHandle.standardInput.readDataToEndOfFile()
 
-        // We need to strip trailing newlines.
         var index = data.endIndex
         while index > data.startIndex {
             data.formIndex(before: &index)
@@ -198,8 +183,10 @@ func main() {
         switch flags.headerType {
         case .dictionary:
             result = .dictionary(try parser.parseDictionaryFieldValue())
+
         case .list:
             result = .list(try parser.parseListFieldValue())
+
         case .item:
             result = .item(try parser.parseItemFieldValue())
         }
@@ -212,3 +199,34 @@ func main() {
 }
 
 main()
+
+extension Flags {
+
+    private static func helpAndExit() -> Never {
+        print("Flags:")
+        print("")
+        print("\t--dictionary: Parse as dictionary field")
+        print("\t--list: Parse as list field")
+        print("\t--item: Parse as item field (default)")
+        exit(2)
+    }
+}
+
+extension Header {
+
+    func prettyPrint() {
+        switch self {
+        case .dictionary(let dict):
+            print("- dictionary (\(dict.count) entries):")
+            dict.prettyPrint(depth: 1)
+
+        case .list(let list):
+            print("- list (\(list.count) entries):")
+            list.prettyPrint(depth: 1)
+
+        case .item(let item):
+            print("- item:")
+            item.prettyPrint(depth: 1)
+        }
+    }
+}
