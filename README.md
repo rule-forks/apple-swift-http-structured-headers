@@ -50,6 +50,12 @@ The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: th
 
 No rule.codes package depends on this one.
 
+## What differs from swift-http-structured-headers 1.7.1
+
+`rule codes fork input` gives both packages the same header values and the same values to write, made from a seed by `Tests/Same Input`, and finds this difference and no other:
+
+- input `a parser read again after it refused`: a second call on a `StructuredFieldValueParser` that has thrown starts at another byte here, so it can give another value or error. Apple's parser moves on byte by byte as it reads; ietf-rfc-9651 moves only past a value it has read whole. The first call, and each call after a successful one, give the same.
+
 ## License
 
 This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests, documentation catalogues, `sh-parser` and the code marked above as Apple's are Apple's and the SwiftNIO project authors', under the Apache 2.0 licence in `LICENSE-APACHE`, with their contributors in `CONTRIBUTORS.txt`. Each file that comes from the upstream keeps its header, and a changed one says so.
