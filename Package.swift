@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "apple-swift-http-structured-headers",
+    name: "swift-http-structured-headers",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),

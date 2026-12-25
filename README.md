@@ -1,4 +1,4 @@
-# apple-swift-http-structured-headers
+# swift-http-structured-headers
 
 Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
@@ -24,8 +24,8 @@ Code that is written against Apple's library builds against this one when its ma
 .product(name: "StructuredFieldValues", package: "swift-http-structured-headers")
 
 // This fork
-.package(url: "https://github.com/rule-forks/apple-swift-http-structured-headers", branch: "main")
-.product(name: "StructuredFieldValues", package: "apple-swift-http-structured-headers")
+.package(url: "https://github.com/rule-forks/swift-http-structured-headers", branch: "main")
+.product(name: "StructuredFieldValues", package: "swift-http-structured-headers")
 ```
 
 On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
@@ -34,13 +34,13 @@ On Apple platforms the manifest also declares at least version 27 for each platf
 platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes Apple's package, the root package also sets a mirror, with Apple's URL exactly as that dependency writes it, `.git` included:
+SwiftPM names a package by the last part of its URL, which is the same here as for Apple's, so only the `.package` line changes and each `package:` name stays. Where another dependency still takes Apple's package, the root package also sets a mirror, with Apple's URL exactly as that dependency writes it, `.git` included:
 
 ```sh
-swift package config set-mirror --original https://github.com/apple/swift-http-structured-headers.git --mirror https://github.com/rule-forks/apple-swift-http-structured-headers
+swift package config set-mirror --original https://github.com/apple/swift-http-structured-headers.git --mirror https://github.com/rule-forks/swift-http-structured-headers
 ```
 
-A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes Apple's swift-nio-extras 1.35.6 proved these lines on 24 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes Apple's swift-nio-extras 1.35.6 proved these lines on 25 December 2026: with the mirror it builds. Without the mirror the two addresses are one package identity, and `swift build` had not finished after 20 minutes.
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
